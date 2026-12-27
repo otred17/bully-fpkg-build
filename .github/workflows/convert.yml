@@ -51,4 +51,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.0 dist/* --title "Bully AR PKG" --notes "Split PKG parts" --clobber
+          gh release create v1.0 dist/* --title "Bully AR PKG" --notes "Split PKG parts"
