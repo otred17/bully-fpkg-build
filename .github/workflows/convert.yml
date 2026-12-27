@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       iso_url:
-        description: 'Direct download URL for Bully AR.iso'
+        description: 'MediaFire or direct URL for Bully AR.iso'
         required: true
         type: string
 
@@ -14,15 +14,23 @@ jobs:
   convert:
     runs-on: ubuntu-latest
     steps:
-      - name: Download ISO
+      - name: Download ISO from MediaFire
         run: |
-          curl -L -o "Bully_AR.iso" "${{ inputs.iso_url }}"
+          PAGE_URL="${{ inputs.iso_url }}"
+          if [[ "$PAGE_URL" == *"mediafire.com"* ]]; then
+            DIRECT_URL=$(curl -sL -A "Mozilla/5.0" "$PAGE_URL" | grep -oE 'https://download[0-9]+\.mediafire\.com/[^"'\'']+' | head -n 1)
+            echo "Extracted URL: $DIRECT_URL"
+            test -n "$DIRECT_URL"
+          else
+            DIRECT_URL="$PAGE_URL"
+          fi
+          curl -L -o "Bully_AR.iso" "$DIRECT_URL"
           ls -lh Bully_AR.iso
 
       - name: Download easy-ps2-fpkg (Linux x64)
         run: |
           curl -L -o ps2fpkg.zip "https://github.com/spiral009/easy-ps2-fpkg/releases/latest/download/ps2fpkg-linux-x64.zip"
-          unzip ps2fpkg.zip
+          unzip -o ps2fpkg.zip
           chmod +x ps2fpkg-linux-x64 || true
 
       - name: Convert ISO to PKG
@@ -43,4 +51,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.0 dist/* --title "Bully AR PKG" --notes "Split PKG parts"
+          gh release create v1.0 dist/* --title "Bully AR PKG" --notes "Split PKG parts" --clobber
