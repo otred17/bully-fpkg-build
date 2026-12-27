@@ -18,13 +18,11 @@ jobs:
         run: |
           PAGE_URL="${{ inputs.iso_url }}"
           if [[ "$PAGE_URL" == *"mediafire.com"* ]]; then
-            DIRECT_URL=$(curl -sL -A "Mozilla/5.0" "$PAGE_URL" | grep -oE 'https://download[0-9]+\.mediafire\.com/[^"'\'']+' | head -n 1)
-            echo "Extracted URL: $DIRECT_URL"
-            test -n "$DIRECT_URL"
+            pip install -q git+https://github.com/Juvenal-Yescas/mediafire-dl.git
+            mediafire-dl "$PAGE_URL" -o "Bully_AR.iso"
           else
-            DIRECT_URL="$PAGE_URL"
+            curl -L -o "Bully_AR.iso" "$PAGE_URL"
           fi
-          curl -L -o "Bully_AR.iso" "$DIRECT_URL"
           ls -lh Bully_AR.iso
 
       - name: Download easy-ps2-fpkg (Linux x64)
