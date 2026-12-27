@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       iso_url:
-        description: 'MediaFire or direct URL for Bully AR.iso'
+        description: 'Direct download URL for Bully AR.iso'
         required: true
         type: string
 
@@ -14,22 +14,9 @@ jobs:
   convert:
     runs-on: ubuntu-latest
     steps:
-      - name: Download ISO from MediaFire
+      - name: Download ISO
         run: |
-          python3 - << 'PY'
-          import re, urllib.request, sys, subprocess
-          url = "${{ inputs.iso_url }}"
-          if "mediafire.com" in url:
-              req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"})
-              html = urllib.request.urlopen(req).read().decode("utf-8", errors="ignore")
-              m = re.search(r'https://download\d+\.mediafire\.com/[^"\'<> ]+', html)
-              if not m:
-                  print("ERROR: Could not extract MediaFire direct link.")
-                  sys.exit(1)
-              url = m.group(0)
-              print("Direct URL:", url)
-          subprocess.run(["curl", "-L", "--fail", "-o", "Bully_AR.iso", url], check=True)
-          PY
+          curl -L --fail -A "Mozilla/5.0" -o "Bully_AR.iso" "${{ inputs.iso_url }}"
           ls -lh Bully_AR.iso
 
       - name: Download easy-ps2-fpkg (Linux x64)
