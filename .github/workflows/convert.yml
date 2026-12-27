@@ -21,14 +21,13 @@ jobs:
 
       - name: Download easy-ps2-fpkg (Linux x64)
         run: |
-          curl -L -o ps2fpkg.zip "https://github.com/spiral009/easy-ps2-fpkg/releases/latest/download/ps2fpkg-linux-x64.zip"
-          unzip -o ps2fpkg.zip
+          curl -L --fail -o ps2fpkg-linux-x64 "https://github.com/spiral009/easy-ps2-fpkg/releases/latest/download/ps2fpkg-linux-x64"
+          chmod +x ps2fpkg-linux-x64
+          ls -lh ps2fpkg-linux-x64
 
       - name: Convert ISO to PKG
         run: |
-          BIN=$(find . -maxdepth 2 -type f -name "ps2fpkg*" ! -name "*.zip" | head -n 1)
-          chmod +x "$BIN"
-          "$BIN" "Bully_AR.iso"
+          ./ps2fpkg-linux-x64 "Bully_AR.iso"
           ls -lh out/ || ls -lh *.pkg
 
       - name: Split PKG for GitHub Release (under 2GB per part)
