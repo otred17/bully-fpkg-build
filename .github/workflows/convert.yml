@@ -16,20 +16,26 @@ jobs:
     steps:
       - name: Download ISO from MediaFire
         run: |
-          PAGE_URL="${{ inputs.iso_url }}"
-          if [[ "$PAGE_URL" == *"mediafire.com"* ]]; then
-            pip install -q git+https://github.com/Juvenal-Yescas/mediafire-dl.git
-            mediafire-dl "$PAGE_URL" -o "Bully_AR.iso"
-          else
-            curl -L -o "Bully_AR.iso" "$PAGE_URL"
-          fi
+          python3 - << 'PY'
+          import re, urllib.request, sys, subprocess
+          url = "${{ inputs.iso_url }}"
+          if "mediafire.com" in url:
+              req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"})
+              html = urllib.request.urlopen(req).read().decode("utf-8", errors="ignore")
+              m = re.search(r'https://download\d+\.mediafire\.com/[^"\'<> ]+', html)
+              if not m:
+                  print("ERROR: Could not extract MediaFire direct link.")
+                  sys.exit(1)
+              url = m.group(0)
+              print("Direct URL:", url)
+          subprocess.run(["curl", "-L", "--fail", "-o", "Bully_AR.iso", url], check=True)
+          PY
           ls -lh Bully_AR.iso
 
       - name: Download easy-ps2-fpkg (Linux x64)
         run: |
           curl -L -o ps2fpkg.zip "https://github.com/spiral009/easy-ps2-fpkg/releases/latest/download/ps2fpkg-linux-x64.zip"
           unzip -o ps2fpkg.zip
-          chmod +x ps2fpkg-linux-x64 || true
 
       - name: Convert ISO to PKG
         run: |
