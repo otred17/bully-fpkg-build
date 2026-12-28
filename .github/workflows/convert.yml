@@ -14,22 +14,22 @@ jobs:
   convert:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repo (to get icon0.png & pic1.png)
+      - name: Checkout repo
         uses: actions/checkout@v4
 
       - name: Download ISO
         run: |
           curl -L --fail -A "Mozilla/5.0" -o "Bully_AR.iso" "${{ inputs.iso_url }}"
-          ls -lh Bully_AR.iso icon0.png pic1.png
+          ls -lh Bully_AR.iso icon0.png pic1.png bully_fix.lua
 
       - name: Download easy-ps2-fpkg (Linux x64)
         run: |
           curl -L --fail -o ps2fpkg-linux-x64 "https://github.com/spiral009/easy-ps2-fpkg/releases/latest/download/ps2fpkg-linux-x64"
           chmod +x ps2fpkg-linux-x64
 
-      - name: Convert ISO to PKG (2x2 HD + EdgeSmooth + Full)
+      - name: Convert ISO to PKG (Max Crisp 2x2 + Progressive + No-Blur Lua)
         run: |
-          ./ps2fpkg-linux-x64 "Bully_AR.iso" -u 2x2 --upscale EdgeSmooth --display-mode full -t "Bully" --dump-config
+          ./ps2fpkg-linux-x64 "Bully_AR.iso" -u 2x2 --upscale Bilinear --display-mode full -D gs-progressive=1 --lua bully_fix.lua -t "Bully" --dump-config
           ls -lh out/ || ls -lh *.pkg
 
       - name: Split PKG for GitHub Release (under 2GB per part)
@@ -43,5 +43,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v2.0 -R "${{ github.repository }}" --yes || true
-          gh release create v2.0 dist/* -R "${{ github.repository }}" --title "Bully AR PKG (2x2 HD)" --notes "2x2 + EdgeSmooth + Full"
+          gh release delete v2.2 -R "${{ github.repository }}" --yes || true
+          gh release create v2.2 dist/* -R "${{ github.repository }}" --title "Bully AR PKG (v2.2 Ultra Crisp)" --notes "2x2 + Bilinear + Progressive + No-Blur Lua"
