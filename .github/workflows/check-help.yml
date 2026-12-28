@@ -1,0 +1,12 @@
+name: Check ps2fpkg help
+on: workflow_dispatch
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and print help
+        run: |
+          curl -L --fail -o ps2fpkg-linux-x64 "https://github.com/spiral009/easy-ps2-fpkg/releases/latest/download/ps2fpkg-linux-x64"
+          chmod +x ps2fpkg-linux-x64
+          ./ps2fpkg-linux-x64 --help || ./ps2fpkg-linux-x64 -h || true
