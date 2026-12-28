@@ -1,0 +1,70 @@
+name: Inject Bully AR into Official CUSA03507
+on:
+  workflow_dispatch:
+    inputs:
+      ps4_zip_url:
+        description: 'Direct URL for Bully v1.02 CUSA03507.zip'
+        required: true
+        type: string
+      ar_iso_url:
+        description: 'Direct URL for Bully AR.iso'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  inject:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Download Official CUSA03507 ZIP & Arabic ISO
+        run: |
+          curl -L --fail -A "Mozilla/5.0" -o "CUSA03507.zip" "${{ inputs.ps4_zip_url }}"
+          curl -L --fail -A "Mozilla/5.0" -o "Bully_AR.iso" "${{ inputs.ar_iso_url }}"
+          ls -lh CUSA03507.zip Bully_AR.iso
+
+      - name: Extract CUSA03507 PKG
+        run: |
+          mkdir -p official_zip
+          unzip -q CUSA03507.zip -d official_zip
+          find official_zip -type f -exec ls -lh {} +
+
+      - name: Setup LibOrbisPkg (PkgTool.Core Linux x64)
+        run: |
+          curl -L --fail -o PkgTool.zip "https://github.com/maxton/LibOrbisPkg/releases/download/v0.2/PkgTool.Core-linux-x64-0.2.231.zip"
+          unzip -q PkgTool.zip -d pkgtool
+          chmod +x pkgtool/PkgTool.Core
+
+      - name: Unpack Official PKG, Swap Arabic ISO & Custom Images, and Rebuild
+        run: |
+          BASE_PKG=$(find official_zip -name "*.pkg" -printf "%s %p\n" | sort -nr | head -n 1 | cut -d' ' -f2-)
+          echo "Using PKG: $BASE_PKG"
+          ./pkgtool/PkgTool.Core pkg_makegp4 --passcode 00000000000000000000000000000000 "$BASE_PKG" unpacked_pkg
+          TARGET_ISO=$(find unpacked_pkg -iname "*.iso" | head -n 1)
+          echo "Replacing target ISO: $TARGET_ISO"
+          cp -f Bully_AR.iso "$TARGET_ISO"
+          SYS_DIR=$(find unpacked_pkg -type d -name "sce_sys" | head -n 1)
+          if [ -f icon0.png ] && [ -n "$SYS_DIR" ]; then cp -f icon0.png "$SYS_DIR/icon0.png"; fi
+          if [ -f pic1.png ] && [ -n "$SYS_DIR" ]; then cp -f pic1.png "$SYS_DIR/pic1.png"; fi
+          GP4_FILE=$(find unpacked_pkg -name "*.gp4" | head -n 1)
+          mkdir -p rebuilt_pkg
+          ./pkgtool/PkgTool.Core pkg_build "$GP4_FILE" rebuilt_pkg
+          ls -lh rebuilt_pkg/
+
+      - name: Split Final PKG for GitHub Release
+        run: |
+          FINAL_PKG=$(find rebuilt_pkg -name "*.pkg" | head -n 1)
+          mkdir -p dist
+          split -b 1900M "$FINAL_PKG" "dist/Bully_CUSA03507_AR.pkg.part_"
+          ls -lh dist/
+
+      - name: Upload to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete cusa03507-ar -R "${{ github.repository }}" --yes || true
+          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Official PS4 CUSA03507 emulator & config with Bully AR.iso injected"
