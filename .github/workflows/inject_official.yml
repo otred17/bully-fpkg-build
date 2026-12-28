@@ -23,8 +23,8 @@ jobs:
 
       - name: Download Official CUSA03507 ZIP & Arabic ISO
         run: |
-          curl -L --fail -A "Mozilla/5.0" -o "CUSA03507.zip" "${{ inputs.ps4_zip_url }}"
-          curl -L --fail -A "Mozilla/5.0" -o "Bully_AR.iso" "${{ inputs.ar_iso_url }}"
+          curl -L --fail -H "Referer: https://www.mediafire.com/" -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -o "CUSA03507.zip" "${{ inputs.ps4_zip_url }}"
+          curl -L --fail -H "Referer: https://www.mediafire.com/" -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -o "Bully_AR.iso" "${{ inputs.ar_iso_url }}"
           ls -lh CUSA03507.zip Bully_AR.iso
 
       - name: Extract CUSA03507 PKG
