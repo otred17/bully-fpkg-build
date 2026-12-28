@@ -27,9 +27,9 @@ jobs:
           curl -L --fail -o ps2fpkg-linux-x64 "https://github.com/spiral009/easy-ps2-fpkg/releases/latest/download/ps2fpkg-linux-x64"
           chmod +x ps2fpkg-linux-x64
 
-      - name: Convert ISO to PKG (2x2 + Bilinear + Progressive + No-Blur Lua)
+      - name: Convert ISO to PKG (v2.3 + Custom Icon/BG + 2x2 + Bilinear + Progressive + Lua)
         run: |
-          ./ps2fpkg-linux-x64 "Bully_AR.iso" -u 2x2 --upscale Bilinear --display-mode full -D gs-progressive=1 --lua bully_fix.lua -t "Bully" --dump-config
+          ./ps2fpkg-linux-x64 "Bully_AR.iso" -u 2x2 --upscale Bilinear --display-mode full -D gs-progressive=1 --lua bully_fix.lua --icon icon0.png --bg pic1.png -t "Bully" --dump-config
           ls -lh out/ || ls -lh *.pkg
 
       - name: Split PKG for GitHub Release (under 2GB per part)
@@ -43,5 +43,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v2.2 -R "${{ github.repository }}" --yes || true
-          gh release create v2.2 dist/* -R "${{ github.repository }}" --title "Bully AR PKG (v2.2 Ultra Crisp)" --notes "2x2 + Bilinear + Progressive + No-Blur Lua"
+          gh release delete v2.3 -R "${{ github.repository }}" --yes || true
+          gh release create v2.3 dist/* -R "${{ github.repository }}" --title "Bully AR PKG (v2.3 Full Custom)" --notes "2x2 + Bilinear + Progressive + No-Blur Lua + Custom icon0/pic1"
