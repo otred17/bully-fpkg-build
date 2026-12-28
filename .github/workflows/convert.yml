@@ -27,7 +27,7 @@ jobs:
           curl -L --fail -o ps2fpkg-linux-x64 "https://github.com/spiral009/easy-ps2-fpkg/releases/latest/download/ps2fpkg-linux-x64"
           chmod +x ps2fpkg-linux-x64
 
-      - name: Convert ISO to PKG (Max Crisp 2x2 + Progressive + No-Blur Lua)
+      - name: Convert ISO to PKG (2x2 + Bilinear + Progressive + No-Blur Lua)
         run: |
           ./ps2fpkg-linux-x64 "Bully_AR.iso" -u 2x2 --upscale Bilinear --display-mode full -D gs-progressive=1 --lua bully_fix.lua -t "Bully" --dump-config
           ls -lh out/ || ls -lh *.pkg
