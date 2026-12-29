@@ -16,26 +16,38 @@ jobs:
 
       - name: Download Official PKG & Arabic ISO from Gofile
         run: |
-          TOKEN=$(curl -s -X POST "https://api.gofile.io/accounts" | jq -r '.data.token')
-          WT=$(curl -s "https://gofile.io/dist/js/config.js" | grep -oE 'appdata\.wt\s*=\s*"[^"]+"' | cut -d'"' -f2)
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+          TOKEN=$(curl -s -A "$UA" -X POST "https://api.gofile.io/accounts" | jq -r '.data.token // empty')
+          echo "Token length: ${#TOKEN}"
+
+          WT=""
+          for JS_URL in "https://gofile.io/dist/js/config.js" "https://gofile.io/dist/js/global.js"; do
+            FOUND=$(curl -s -A "$UA" "$JS_URL" | grep -oE 'wt["'\'']?\s*[:=]\s*["'\''][a-zA-Z0-9]{8,}["'\'']' | head -n1 | grep -oE '[a-zA-Z0-9]{8,}' || true)
+            if [ -n "$FOUND" ]; then WT="$FOUND"; break; fi
+          done
           if [ -z "$WT" ]; then
-            WT=$(curl -s "https://gofile.io/dist/js/global.js" | grep -oE 'appdata\.wt\s*=\s*"[^"]+"' | cut -d'"' -f2)
+            HTML=$(curl -s -A "$UA" "https://gofile.io/d/razYFFuo")
+            for SRC in $(echo "$HTML" | grep -oE '/dist/js/[^"'\'']+\.js' | sort -u); do
+              FOUND=$(curl -s -A "$UA" "https://gofile.io${SRC}" | grep -oE 'wt["'\'']?\s*[:=]\s*["'\''][a-zA-Z0-9]{8,}["'\'']' | head -n1 | grep -oE '[a-zA-Z0-9]{8,}' || true)
+              if [ -n "$FOUND" ]; then WT="$FOUND"; break; fi
+            done
           fi
-          echo "Token & WT acquired (WT=${WT:-missing})"
+          echo "WT=${WT:-missing}"
 
           download_gofile() {
             CODE="$1"
             OUT="$2"
             MIN_BYTES="$3"
-            META=$(curl -s -H "Authorization: Bearer $TOKEN" -H "X-Website-Token: $WT" "https://api.gofile.io/contents/${CODE}?wt=${WT}")
-            DL_URL=$(echo "$META" | jq -r '.data.children | to_entries[0].value.link')
-            if [ -z "$DL_URL" ] || [ "$DL_URL" = "null" ]; then
+            META=$(curl -s -A "$UA" -H "Authorization: Bearer $TOKEN" -H "X-Website-Token: $WT" "https://api.gofile.io/contents/${CODE}?wt=${WT}")
+            DL_URL=$(echo "$META" | jq -r '(.data.children // {}) | to_entries[0].value.link // empty' 2>/dev/null || true)
+            if [ -z "$DL_URL" ]; then
               echo "API response for $CODE:"
-              echo "$META"
+              echo "$META" | head -c 1000
+              echo ""
               exit 1
             fi
             echo "Downloading $OUT from $DL_URL ..."
-            curl -L --fail -H "Authorization: Bearer $TOKEN" -b "accountToken=$TOKEN" -o "$OUT" "$DL_URL"
+            curl -L --fail -A "$UA" -H "Authorization: Bearer $TOKEN" -b "accountToken=$TOKEN" -o "$OUT" "$DL_URL"
             SIZE=$(stat -c%s "$OUT")
             echo "$OUT size: $SIZE bytes"
             if [ "$SIZE" -lt "$MIN_BYTES" ]; then
