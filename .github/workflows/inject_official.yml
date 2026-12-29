@@ -1,15 +1,6 @@
 name: Inject Bully AR into Official CUSA03507
 on:
   workflow_dispatch:
-    inputs:
-      pkg_code:
-        description: 'Gofile folder code for official CUSA03507 PKG'
-        required: true
-        type: string
-      iso_code:
-        description: 'Gofile folder code for Bully AR.iso'
-        required: true
-        type: string
 
 permissions:
   contents: write
@@ -21,25 +12,19 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Download Official PKG & Arabic ISO from Gofile
+      - name: Download Official PKG & Arabic ISO directly from Gofile
         run: |
           TOKEN=$(curl -s -X POST "https://api.gofile.io/accounts" | jq -r '.data.token')
           echo "Token acquired"
 
-          download_gofile() {
-            CODE="$1"
-            OUT="$2"
-            META=$(curl -s -H "Authorization: Bearer $TOKEN" "https://api.gofile.io/contents/${CODE}?wt=4fd6sg89d7s6")
-            FILE_ID=$(echo "$META" | jq -r '.data.children | to_entries[0].value.id')
-            FILE_NAME=$(echo "$META" | jq -r '.data.children | to_entries[0].value.name')
-            SERVER=$(echo "$META" | jq -r '.data.children | to_entries[0].value | (.serverSelected // .servers[0])')
-            ENCODED=$(python3 -c "import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1]))" "$FILE_NAME")
-            echo "Downloading $FILE_NAME from $SERVER ..."
-            curl -L --fail -b "accountToken=$TOKEN" -o "$OUT" "https://${SERVER}.gofile.io/download/web/${FILE_ID}/${ENCODED}"
-          }
+          curl -L --fail -H "Authorization: Bearer $TOKEN" -b "accountToken=$TOKEN" \
+            -o "official.pkg" \
+            "https://store-eu-par-6.gofile.io/download/web/9dfe4ec2-433a-48cc-86c4-1f944d1485c0/UP9000-CUSA03507_00-SLUS212690000001-A0100-V0102.pkg"
 
-          download_gofile "${{ inputs.pkg_code }}" "official.pkg"
-          download_gofile "${{ inputs.iso_code }}" "Bully_AR.iso"
+          curl -L --fail -H "Authorization: Bearer $TOKEN" -b "accountToken=$TOKEN" \
+            -o "Bully_AR.iso" \
+            "https://store6.gofile.io/download/web/e94cc4ff-a04f-4910-a851-10a432a245ef/Bully%20AR.iso"
+
           ls -lh official.pkg Bully_AR.iso
 
       - name: Setup LibOrbisPkg (PkgTool.Core Linux x64)
