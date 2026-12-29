@@ -14,51 +14,15 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Download Official PKG & Arabic ISO from Gofile
+      - name: Download Official PKG & Arabic ISO from GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-          TOKEN=$(curl -s -A "$UA" -X POST "https://api.gofile.io/accounts" | jq -r '.data.token // empty')
-          echo "Token length: ${#TOKEN}"
-
-          WT=""
-          for JS_URL in "https://gofile.io/dist/js/config.js" "https://gofile.io/dist/js/global.js"; do
-            FOUND=$(curl -s -A "$UA" "$JS_URL" | grep -oE 'wt["'\'']?\s*[:=]\s*["'\''][a-zA-Z0-9]{8,}["'\'']' | head -n1 | grep -oE '[a-zA-Z0-9]{8,}' || true)
-            if [ -n "$FOUND" ]; then WT="$FOUND"; break; fi
-          done
-          if [ -z "$WT" ]; then
-            HTML=$(curl -s -A "$UA" "https://gofile.io/d/razYFFuo")
-            for SRC in $(echo "$HTML" | grep -oE '/dist/js/[^"'\'']+\.js' | sort -u); do
-              FOUND=$(curl -s -A "$UA" "https://gofile.io${SRC}" | grep -oE 'wt["'\'']?\s*[:=]\s*["'\''][a-zA-Z0-9]{8,}["'\'']' | head -n1 | grep -oE '[a-zA-Z0-9]{8,}' || true)
-              if [ -n "$FOUND" ]; then WT="$FOUND"; break; fi
-            done
-          fi
-          echo "WT=${WT:-missing}"
-
-          download_gofile() {
-            CODE="$1"
-            OUT="$2"
-            MIN_BYTES="$3"
-            META=$(curl -s -A "$UA" -H "Authorization: Bearer $TOKEN" -H "X-Website-Token: $WT" "https://api.gofile.io/contents/${CODE}?wt=${WT}")
-            DL_URL=$(echo "$META" | jq -r '(.data.children // {}) | to_entries[0].value.link // empty' 2>/dev/null || true)
-            if [ -z "$DL_URL" ]; then
-              echo "API response for $CODE:"
-              echo "$META" | head -c 1000
-              echo ""
-              exit 1
-            fi
-            echo "Downloading $OUT from $DL_URL ..."
-            curl -L --fail -A "$UA" -H "Authorization: Bearer $TOKEN" -b "accountToken=$TOKEN" -o "$OUT" "$DL_URL"
-            SIZE=$(stat -c%s "$OUT")
-            echo "$OUT size: $SIZE bytes"
-            if [ "$SIZE" -lt "$MIN_BYTES" ]; then
-              echo "ERROR: $OUT is too small! First 10 lines:"
-              head -n 10 "$OUT"
-              exit 1
-            fi
-          }
-
-          download_gofile "razYFFuo" "official.pkg" 2000000000
-          download_gofile "YXKYrNGj" "Bully_AR.iso" 4000000000
+          mkdir -p inputs
+          gh release download bully-inputs -R "${{ github.repository }}" -D inputs
+          cat inputs/official.pkg.part_* > official.pkg
+          cat inputs/Bully_AR.iso.part_* > Bully_AR.iso
+          rm -rf inputs
           ls -lh official.pkg Bully_AR.iso
 
       - name: Setup LibOrbisPkg (PkgTool.Core Linux x64)
