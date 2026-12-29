@@ -32,7 +32,7 @@ jobs:
             META=$(curl -s -H "Authorization: Bearer $TOKEN" "https://api.gofile.io/contents/${CODE}?wt=4fd6sg89d7s6")
             FILE_ID=$(echo "$META" | jq -r '.data.children | to_entries[0].value.id')
             FILE_NAME=$(echo "$META" | jq -r '.data.children | to_entries[0].value.name')
-            SERVER=$(echo "$META" | jq -r '.data.children | to_entries[0].value.serverSelected // .data.children | to_entries[0].value.servers[0]')
+            SERVER=$(echo "$META" | jq -r '.data.children | to_entries[0].value | (.serverSelected // .servers[0])')
             ENCODED=$(python3 -c "import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1]))" "$FILE_NAME")
             echo "Downloading $FILE_NAME from $SERVER ..."
             curl -L --fail -b "accountToken=$TOKEN" -o "$OUT" "https://${SERVER}.gofile.io/download/web/${FILE_ID}/${ENCODED}"
