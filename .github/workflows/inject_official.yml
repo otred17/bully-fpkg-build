@@ -8,6 +8,8 @@ permissions:
 jobs:
   inject:
     runs-on: ubuntu-latest
+    env:
+      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
