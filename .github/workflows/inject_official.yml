@@ -14,19 +14,39 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Download Official PKG & Arabic ISO directly from Gofile
+      - name: Download Official PKG & Arabic ISO from Gofile
         run: |
           TOKEN=$(curl -s -X POST "https://api.gofile.io/accounts" | jq -r '.data.token')
-          echo "Token acquired"
+          WT=$(curl -s "https://gofile.io/dist/js/config.js" | grep -oE 'appdata\.wt\s*=\s*"[^"]+"' | cut -d'"' -f2)
+          if [ -z "$WT" ]; then
+            WT=$(curl -s "https://gofile.io/dist/js/global.js" | grep -oE 'appdata\.wt\s*=\s*"[^"]+"' | cut -d'"' -f2)
+          fi
+          echo "Token & WT acquired (WT=${WT:-missing})"
 
-          curl -L --fail -H "Authorization: Bearer $TOKEN" -b "accountToken=$TOKEN" \
-            -o "official.pkg" \
-            "https://store-eu-par-6.gofile.io/download/web/9dfe4ec2-433a-48cc-86c4-1f944d1485c0/UP9000-CUSA03507_00-SLUS212690000001-A0100-V0102.pkg"
+          download_gofile() {
+            CODE="$1"
+            OUT="$2"
+            MIN_BYTES="$3"
+            META=$(curl -s -H "Authorization: Bearer $TOKEN" -H "X-Website-Token: $WT" "https://api.gofile.io/contents/${CODE}?wt=${WT}")
+            DL_URL=$(echo "$META" | jq -r '.data.children | to_entries[0].value.link')
+            if [ -z "$DL_URL" ] || [ "$DL_URL" = "null" ]; then
+              echo "API response for $CODE:"
+              echo "$META"
+              exit 1
+            fi
+            echo "Downloading $OUT from $DL_URL ..."
+            curl -L --fail -H "Authorization: Bearer $TOKEN" -b "accountToken=$TOKEN" -o "$OUT" "$DL_URL"
+            SIZE=$(stat -c%s "$OUT")
+            echo "$OUT size: $SIZE bytes"
+            if [ "$SIZE" -lt "$MIN_BYTES" ]; then
+              echo "ERROR: $OUT is too small! First 10 lines:"
+              head -n 10 "$OUT"
+              exit 1
+            fi
+          }
 
-          curl -L --fail -H "Authorization: Bearer $TOKEN" -b "accountToken=$TOKEN" \
-            -o "Bully_AR.iso" \
-            "https://store6.gofile.io/download/web/e94cc4ff-a04f-4910-a851-10a432a245ef/Bully%20AR.iso"
-
+          download_gofile "razYFFuo" "official.pkg" 2000000000
+          download_gofile "YXKYrNGj" "Bully_AR.iso" 4000000000
           ls -lh official.pkg Bully_AR.iso
 
       - name: Setup LibOrbisPkg (PkgTool.Core Linux x64)
