@@ -2,12 +2,12 @@ name: Inject Bully AR into Official CUSA03507
 on:
   workflow_dispatch:
     inputs:
-      ps4_zip_url:
-        description: 'Direct URL for Bully v1.02 CUSA03507.zip'
+      pkg_code:
+        description: 'Gofile folder code for official CUSA03507 PKG'
         required: true
         type: string
-      ar_iso_url:
-        description: 'Direct URL for Bully AR.iso'
+      iso_code:
+        description: 'Gofile folder code for Bully AR.iso'
         required: true
         type: string
 
@@ -21,17 +21,26 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Download Official CUSA03507 ZIP & Arabic ISO
+      - name: Download Official PKG & Arabic ISO from Gofile
         run: |
-          curl -L --fail -H "Referer: https://www.mediafire.com/" -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -o "CUSA03507.zip" "${{ inputs.ps4_zip_url }}"
-          curl -L --fail -H "Referer: https://www.mediafire.com/" -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -o "Bully_AR.iso" "${{ inputs.ar_iso_url }}"
-          ls -lh CUSA03507.zip Bully_AR.iso
+          TOKEN=$(curl -s -X POST "https://api.gofile.io/accounts" | jq -r '.data.token')
+          echo "Token acquired"
 
-      - name: Extract CUSA03507 PKG
-        run: |
-          mkdir -p official_zip
-          unzip -q CUSA03507.zip -d official_zip
-          find official_zip -type f -exec ls -lh {} +
+          download_gofile() {
+            CODE="$1"
+            OUT="$2"
+            META=$(curl -s -H "Authorization: Bearer $TOKEN" "https://api.gofile.io/contents/${CODE}?wt=4fd6sg89d7s6")
+            FILE_ID=$(echo "$META" | jq -r '.data.children | to_entries[0].value.id')
+            FILE_NAME=$(echo "$META" | jq -r '.data.children | to_entries[0].value.name')
+            SERVER=$(echo "$META" | jq -r '.data.children | to_entries[0].value.serverSelected // .data.children | to_entries[0].value.servers[0]')
+            ENCODED=$(python3 -c "import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1]))" "$FILE_NAME")
+            echo "Downloading $FILE_NAME from $SERVER ..."
+            curl -L --fail -b "accountToken=$TOKEN" -o "$OUT" "https://${SERVER}.gofile.io/download/web/${FILE_ID}/${ENCODED}"
+          }
+
+          download_gofile "${{ inputs.pkg_code }}" "official.pkg"
+          download_gofile "${{ inputs.iso_code }}" "Bully_AR.iso"
+          ls -lh official.pkg Bully_AR.iso
 
       - name: Setup LibOrbisPkg (PkgTool.Core Linux x64)
         run: |
@@ -41,9 +50,7 @@ jobs:
 
       - name: Unpack Official PKG, Swap Arabic ISO & Custom Images, and Rebuild
         run: |
-          BASE_PKG=$(find official_zip -name "*.pkg" -printf "%s %p\n" | sort -nr | head -n 1 | cut -d' ' -f2-)
-          echo "Using PKG: $BASE_PKG"
-          ./pkgtool/PkgTool.Core pkg_makegp4 --passcode 00000000000000000000000000000000 "$BASE_PKG" unpacked_pkg
+          ./pkgtool/PkgTool.Core pkg_makegp4 --passcode 00000000000000000000000000000000 official.pkg unpacked_pkg
           TARGET_ISO=$(find unpacked_pkg -iname "*.iso" | head -n 1)
           echo "Replacing target ISO: $TARGET_ISO"
           cp -f Bully_AR.iso "$TARGET_ISO"
