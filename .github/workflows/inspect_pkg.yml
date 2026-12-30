@@ -1,0 +1,41 @@
+name: Inspect Official PKG Structure
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+    steps:
+      - name: Download Inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p inputs
+          gh release download bully-inputs -R "${{ github.repository }}" -D inputs
+          cat inputs/official.pkg.part_* > official.pkg
+          cat inputs/Bully_AR.iso.part_* > Bully_AR.iso
+          rm -rf inputs
+
+      - name: Install libssl1.1 & PkgTool
+        run: |
+          echo "deb http://archive.ubuntu.com/ubuntu focal-security main" | sudo tee /etc/apt/sources.list.d/focal-security.list
+          sudo apt-get update && sudo apt-get install -y libssl1.1
+          curl -L --fail -o PkgTool.zip "https://github.com/maxton/LibOrbisPkg/releases/download/v0.2/PkgTool.Core-linux-x64-0.2.231.zip"
+          unzip -q PkgTool.zip -d pkgtool
+          chmod +x pkgtool/PkgTool.Core
+
+      - name: Inspect Structure & Headers
+        run: |
+          ./pkgtool/PkgTool.Core pkg_makegp4 --passcode 00000000000000000000000000000000 official.pkg unpacked_pkg
+          echo "=== FILES ==="
+          find unpacked_pkg -maxdepth 3 -ls
+          echo "=== CONFIG-EMU ==="
+          find unpacked_pkg -name "*config*" -exec head -n 50 {} + || true
+          echo "=== ORIG disc01.iso HEADER ==="
+          od -An -tx1 -tc -N 64 unpacked_pkg/image/disc01.iso || true
+          echo "=== Bully_AR.iso HEADER ==="
+          od -An -tx1 -tc -N 64 Bully_AR.iso || true
+          echo "=== Bully_AR.iso PVD (offset 0x8000) ==="
+          od -An -tx1 -tc -j 32768 -N 64 Bully_AR.iso || true
