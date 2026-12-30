@@ -14,7 +14,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Download Official PKG & Arabic ISO from GitHub Release
+      - name: Download Inputs from GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -22,91 +22,31 @@ jobs:
           gh release download bully-inputs -R "${{ github.repository }}" -D inputs
           cat inputs/official.pkg.part_* > official.pkg
           cat inputs/Bully_AR.iso.part_* > Bully_AR.iso
+          unzip -q inputs/fpkg-tools.zip -d orbis_tools
           rm -rf inputs
 
-      - name: Install libssl1.1 for PkgTool.Core
+      - name: Install libssl1.1 & Wine
         run: |
           echo "deb http://archive.ubuntu.com/ubuntu focal-security main" | sudo tee /etc/apt/sources.list.d/focal-security.list
-          sudo apt-get update && sudo apt-get install -y libssl1.1
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y libssl1.1 wine64
 
-      - name: Setup LibOrbisPkg (PkgTool.Core Linux x64)
+      - name: Setup PkgTool.Core (For Unpack Only)
         run: |
           curl -L --fail -o PkgTool.zip "https://github.com/maxton/LibOrbisPkg/releases/download/v0.2/PkgTool.Core-linux-x64-0.2.231.zip"
           unzip -q PkgTool.zip -d pkgtool
           chmod +x pkgtool/PkgTool.Core
 
-      - name: Unpack, Swap Arabic ISO, Generate Clean GP4 & Build
+      - name: Unpack, Swap ISO & Build with orbis-pub-cmd
         run: |
           ./pkgtool/PkgTool.Core pkg_makegp4 --passcode 00000000000000000000000000000000 official.pkg unpacked_pkg
           TARGET_ISO=$(find unpacked_pkg -iname "*.iso" | head -n 1)
-          echo "Replacing: $TARGET_ISO"
           cp -f Bully_AR.iso "$TARGET_ISO"
-
-          # إزالة أي ملف gp4 قديم أو ملفات playgo مؤقتة تتعارض مع التوزيع الجديد
-          rm -f unpacked_pkg/*.gp4
-          rm -f unpacked_pkg/sce_sys/playgo-chunk.sha unpacked_pkg/sce_sys/playgo-chunk.dat unpacked_pkg/sce_sys/playgo-manifest.xml
-
-          # توليد clean.gp4 نظيف مع chunk واحد شامل
-          python3 - << 'PY'
-          import os, xml.etree.ElementTree as ET
-          from datetime import datetime, timezone
-
-          root_dir = "unpacked_pkg"
-          psproject = ET.Element("psproject", {"fmt": "gp4", "version": "1000"})
-          volume = ET.SubElement(psproject, "volume")
-          ET.SubElement(volume, "volume_type").text = "pkg_ps4_app"
-          ET.SubElement(volume, "volume_id").text = "CUSA03507"
-          ET.SubElement(volume, "volume_ts").text = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-          ET.SubElement(volume, "package", {
-              "content_id": "UP9000-CUSA03507_00-SLUS212690000001",
-              "passcode": "00000000000000000000000000000000",
-              "storage_type": "digital50",
-              "app_type": "full"
-          })
-          chunk_info = ET.SubElement(volume, "chunk_info", {"chunk_count": "1", "scenario_count": "1"})
-          chunks = ET.SubElement(chunk_info, "chunks")
-          ET.SubElement(chunks, "chunk", {"id": "0", "layer_no": "0", "label": "Chunk #0"})
-          scenarios = ET.SubElement(chunk_info, "scenarios", {"default_id": "0"})
-          sc = ET.SubElement(scenarios, "scenario", {"id": "0", "type": "sp", "initial_chunk_count": "1", "label": "Scenario #0"})
-          sc.text = "0"
-
-          files_el = ET.SubElement(psproject, "files", {"img_no": "0"})
-          rootdir_el = ET.SubElement(psproject, "rootdir")
-          dir_nodes = {"": rootdir_el}
-
-          def ensure_dir(rel_dir):
-              if rel_dir in dir_nodes:
-                  return dir_nodes[rel_dir]
-              parent_rel, name = os.path.split(rel_dir)
-              parent_node = ensure_dir(parent_rel)
-              node = ET.SubElement(parent_node, "dir", {"targ_name": name})
-              dir_nodes[rel_dir] = node
-              return node
-
-          for cur_dir, dirs, files in sorted(os.walk(root_dir)):
-              dirs.sort()
-              files.sort()
-              rel_dir = os.path.relpath(cur_dir, root_dir)
-              if rel_dir == ".":
-                  rel_dir = ""
-              else:
-                  ensure_dir(rel_dir)
-              for fname in files:
-                  full_path = os.path.join(cur_dir, fname)
-                  targ_path = fname if rel_dir == "" else f"{rel_dir}/{fname}"
-                  ET.SubElement(files_el, "file", {
-                      "targ_path": targ_path,
-                      "orig_path": full_path
-                  })
-
-          tree = ET.ElementTree(psproject)
-          ET.indent(tree, space="  ")
-          tree.write("clean.gp4", encoding="utf-8", xml_declaration=True)
-          print("Generated clean.gp4 successfully")
-          PY
-
+          GP4_FILE=$(find unpacked_pkg -name "*.gp4" | head -n 1)
+          ORBIS_CMD=$(find orbis_tools -iname "orbis-pub-cmd.exe" | head -n 1)
           mkdir -p rebuilt_pkg
-          ./pkgtool/PkgTool.Core pkg_build clean.gp4 rebuilt_pkg
+          wine "$ORBIS_CMD" img_create "$GP4_FILE" rebuilt_pkg
           ls -lh rebuilt_pkg/
 
       - name: Split Final PKG for GitHub Release
@@ -121,4 +61,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete cusa03507-ar -R "${{ github.repository }}" --yes || true
-          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Clean GP4 rebuild without old PlayGo hashes"
+          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Built with orbis-pub-cmd via Wine"
