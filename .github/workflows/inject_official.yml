@@ -46,7 +46,7 @@ jobs:
           chmod -R 755 unpacked_pkg
 
           rm -f unpacked_pkg/sce_sys/nptitle.dat
-          rm -rf unpacked_pkg/sce_sys/about unpacked_pkg/sce_sys/*.dds
+          rm -rf unpacked_pkg/sce_sys/about unpacked_pkg/sce_sys/*.dds unpacked_pkg/sce_discmap.plt unpacked_pkg/sce_discmap_patch.plt unpacked_pkg/sce_sys/sce_discmap.plt unpacked_pkg/sce_sys/sce_discmap_patch.plt
 
           GP4_FILE=$(find unpacked_pkg -name "*.gp4" | head -n 1)
           python3 - "$GP4_FILE" "$(pwd)" << 'PY'
@@ -64,7 +64,7 @@ jobs:
               for f in list(files_el):
                   tp = (f.attrib.get("targ_path") or "").replace("\\", "/").strip("/")
                   low = tp.lower()
-                  if low.endswith("nptitle.dat") or low.startswith("sce_sys/about/") or low == "sce_sys/about" or (low.startswith("sce_sys/") and low.endswith(".dds")):
+                  if low.endswith("nptitle.dat") or low.startswith("sce_sys/about/") or low == "sce_sys/about" or (low.startswith("sce_sys/") and low.endswith(".dds")) or low.endswith("sce_discmap.plt") or low.endswith("sce_discmap_patch.plt"):
                       files_el.remove(f)
                       continue
                   op = (f.attrib.get("orig_path") or "").replace("\\", "/")
