@@ -25,6 +25,13 @@ jobs:
           rm -rf inputs
           ls -lh official.pkg Bully_AR.iso
 
+      - name: Install libssl1.1 for PkgTool.Core
+        run: |
+          DEB=$(curl -s "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/" | grep -oE 'libssl1\.1_1\.1\.1[^"]*_amd64\.deb' | sort -V | tail -n 1)
+          echo "Installing $DEB"
+          curl -L --fail -o /tmp/libssl1.1.deb "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/${DEB}"
+          sudo dpkg -i /tmp/libssl1.1.deb
+
       - name: Setup LibOrbisPkg (PkgTool.Core Linux x64)
         run: |
           curl -L --fail -o PkgTool.zip "https://github.com/maxton/LibOrbisPkg/releases/download/v0.2/PkgTool.Core-linux-x64-0.2.231.zip"
