@@ -35,53 +35,78 @@ jobs:
           unzip -q PkgTool.zip -d pkgtool
           chmod +x pkgtool/PkgTool.Core
 
-      - name: Inspect Lua/CLI Patches & Rebuild Clean GP4
+      - name: Unpack, Swap Arabic ISO, Generate Clean GP4 & Build
         run: |
           ./pkgtool/PkgTool.Core pkg_makegp4 --passcode 00000000000000000000000000000000 official.pkg unpacked_pkg
-          echo "=== SLUS-21269_config.lua ==="
-          cat unpacked_pkg/patches/SLUS-21269_config.lua 2>/dev/null || true
-          echo "=== SLUS-21269_cli.conf ==="
-          cat unpacked_pkg/patches/SLUS-21269_cli.conf 2>/dev/null || true
-
           TARGET_ISO=$(find unpacked_pkg -iname "*.iso" | head -n 1)
+          echo "Replacing: $TARGET_ISO"
           cp -f Bully_AR.iso "$TARGET_ISO"
 
-          GP4_FILE=$(find unpacked_pkg -name "*.gp4" | head -n 1)
-          echo "=== GP4 BEFORE CLEAN ==="
-          grep -E "chunk|scenario|playgo|volume_type" "$GP4_FILE" | head -n 30 || true
+          # إزالة أي ملف gp4 قديم أو ملفات playgo مؤقتة تتعارض مع التوزيع الجديد
+          rm -f unpacked_pkg/*.gp4
+          rm -f unpacked_pkg/sce_sys/playgo-chunk.sha unpacked_pkg/sce_sys/playgo-chunk.dat unpacked_pkg/sce_sys/playgo-manifest.xml
 
-          # إزالة قيود chunk_count/chunk القديمة إن وجدت مع الإبقاء على chunk واحد شامل لتفادي خطأ المساحة
-          python3 - "$GP4_FILE" << 'PY'
-          import sys, xml.etree.ElementTree as ET
-          path = sys.argv[1]
-          tree = ET.parse(path)
-          root = tree.getroot()
-          # إزالة attribute chunks من الملفات ليتولى LibOrbisPkg توزيعها تلقائيًا
-          for f in root.iter('file'):
-              if 'chunks' in f.attrib:
-                  f.attrib['chunks'] = '0'
-          # تحديث chunk_info ليكون chunk واحد فقط
-          for ci in root.iter('chunk_info'):
-              ci.attrib['chunk_count'] = '1'
-              ci.attrib['scenario_count'] = '1'
-              chunks_el = ci.find('chunks')
-              if chunks_el is not None:
-                  for ch in list(chunks_el):
-                      if ch.attrib.get('id') != '0':
-                          chunks_el.remove(ch)
-              sc_el = ci.find('scenarios')
-              if sc_el is not None:
-                  for sc in list(sc_el):
-                      if sc.attrib.get('id') != '0':
-                          sc_el.remove(sc)
-                      else:
-                          sc.text = '0'
-          tree.write(path, encoding='utf-8', xml_declaration=True)
-          print("GP4 cleaned successfully")
+          # توليد clean.gp4 نظيف مع chunk واحد شامل
+          python3 - << 'PY'
+          import os, xml.etree.ElementTree as ET
+          from datetime import datetime, timezone
+
+          root_dir = "unpacked_pkg"
+          psproject = ET.Element("psproject", {"fmt": "gp4", "version": "1000"})
+          volume = ET.SubElement(psproject, "volume")
+          ET.SubElement(volume, "volume_type").text = "pkg_ps4_app"
+          ET.SubElement(volume, "volume_id").text = "CUSA03507"
+          ET.SubElement(volume, "volume_ts").text = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+          ET.SubElement(volume, "package", {
+              "content_id": "UP9000-CUSA03507_00-SLUS212690000001",
+              "passcode": "00000000000000000000000000000000",
+              "storage_type": "digital50",
+              "app_type": "full"
+          })
+          chunk_info = ET.SubElement(volume, "chunk_info", {"chunk_count": "1", "scenario_count": "1"})
+          chunks = ET.SubElement(chunk_info, "chunks")
+          ET.SubElement(chunks, "chunk", {"id": "0", "layer_no": "0", "label": "Chunk #0"})
+          scenarios = ET.SubElement(chunk_info, "scenarios", {"default_id": "0"})
+          sc = ET.SubElement(scenarios, "scenario", {"id": "0", "type": "sp", "initial_chunk_count": "1", "label": "Scenario #0"})
+          sc.text = "0"
+
+          files_el = ET.SubElement(psproject, "files", {"img_no": "0"})
+          rootdir_el = ET.SubElement(psproject, "rootdir")
+          dir_nodes = {"": rootdir_el}
+
+          def ensure_dir(rel_dir):
+              if rel_dir in dir_nodes:
+                  return dir_nodes[rel_dir]
+              parent_rel, name = os.path.split(rel_dir)
+              parent_node = ensure_dir(parent_rel)
+              node = ET.SubElement(parent_node, "dir", {"targ_name": name})
+              dir_nodes[rel_dir] = node
+              return node
+
+          for cur_dir, dirs, files in sorted(os.walk(root_dir)):
+              dirs.sort()
+              files.sort()
+              rel_dir = os.path.relpath(cur_dir, root_dir)
+              if rel_dir == ".":
+                  rel_dir = ""
+              else:
+                  ensure_dir(rel_dir)
+              for fname in files:
+                  full_path = os.path.join(cur_dir, fname)
+                  targ_path = fname if rel_dir == "" else f"{rel_dir}/{fname}"
+                  ET.SubElement(files_el, "file", {
+                      "targ_path": targ_path,
+                      "orig_path": full_path
+                  })
+
+          tree = ET.ElementTree(psproject)
+          ET.indent(tree, space="  ")
+          tree.write("clean.gp4", encoding="utf-8", xml_declaration=True)
+          print("Generated clean.gp4 successfully")
           PY
 
           mkdir -p rebuilt_pkg
-          ./pkgtool/PkgTool.Core pkg_build "$GP4_FILE" rebuilt_pkg
+          ./pkgtool/PkgTool.Core pkg_build clean.gp4 rebuilt_pkg
           ls -lh rebuilt_pkg/
 
       - name: Split Final PKG for GitHub Release
@@ -96,4 +121,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete cusa03507-ar -R "${{ github.repository }}" --yes || true
-          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Rebuild with cleaned single-chunk GP4"
+          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Clean GP4 rebuild without old PlayGo hashes"
