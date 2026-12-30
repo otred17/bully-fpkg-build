@@ -23,13 +23,11 @@ jobs:
           cat inputs/official.pkg.part_* > official.pkg
           cat inputs/Bully_AR.iso.part_* > Bully_AR.iso
           rm -rf inputs
-          ls -lh official.pkg Bully_AR.iso
 
       - name: Install libssl1.1 for PkgTool.Core
         run: |
           echo "deb http://archive.ubuntu.com/ubuntu focal-security main" | sudo tee /etc/apt/sources.list.d/focal-security.list
-          sudo apt-get update
-          sudo apt-get install -y libssl1.1
+          sudo apt-get update && sudo apt-get install -y libssl1.1
 
       - name: Setup LibOrbisPkg (PkgTool.Core Linux x64)
         run: |
@@ -37,16 +35,21 @@ jobs:
           unzip -q PkgTool.zip -d pkgtool
           chmod +x pkgtool/PkgTool.Core
 
-      - name: Unpack Official PKG, Swap Arabic ISO & Custom Images, and Rebuild
+      - name: Unpack, Compare ISO, Remove Old Discmap & Rebuild
         run: |
           ./pkgtool/PkgTool.Core pkg_makegp4 --passcode 00000000000000000000000000000000 official.pkg unpacked_pkg
           TARGET_ISO=$(find unpacked_pkg -iname "*.iso" | head -n 1)
-          echo "Replacing target ISO: $TARGET_ISO"
+          echo "ORIG ISO SHA256: $(sha256sum "$TARGET_ISO" | awk '{print $1}')"
+          echo "AR   ISO SHA256: $(sha256sum Bully_AR.iso | awk '{print $1}')"
           cp -f Bully_AR.iso "$TARGET_ISO"
-          SYS_DIR=$(find unpacked_pkg -type d -name "sce_sys" | head -n 1)
-          if [ -f icon0.png ] && [ -n "$SYS_DIR" ]; then cp -f icon0.png "$SYS_DIR/icon0.png"; fi
-          if [ -f pic1.png ] && [ -n "$SYS_DIR" ]; then cp -f pic1.png "$SYS_DIR/pic1.png"; fi
+
           GP4_FILE=$(find unpacked_pkg -name "*.gp4" | head -n 1)
+          if [ -f unpacked_pkg/sce_discmap.plt ]; then
+            rm -f unpacked_pkg/sce_discmap.plt
+            sed -i '/sce_discmap\.plt/d' "$GP4_FILE"
+            echo "Removed sce_discmap.plt from project"
+          fi
+
           mkdir -p rebuilt_pkg
           ./pkgtool/PkgTool.Core pkg_build "$GP4_FILE" rebuilt_pkg
           ls -lh rebuilt_pkg/
@@ -63,4 +66,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete cusa03507-ar -R "${{ github.repository }}" --yes || true
-          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Official PS4 CUSA03507 emulator & config with Bully AR.iso injected"
+          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Clean rebuild without old sce_discmap.plt"
