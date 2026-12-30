@@ -18,7 +18,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p inputs
+          mkdir -p inputs orbis_tools
           gh release download bully-inputs -R "${{ github.repository }}" -D inputs
           cat inputs/official.pkg.part_* > official.pkg
           cat inputs/Bully_AR.iso.part_* > Bully_AR.iso
@@ -44,6 +44,24 @@ jobs:
           TARGET_ISO=$(find unpacked_pkg -iname "*.iso" | head -n 1)
           cp -f Bully_AR.iso "$TARGET_ISO"
           GP4_FILE=$(find unpacked_pkg -name "*.gp4" | head -n 1)
+
+          # حذف nptitle.dat المشفّر وإزالة سطره من ملف GP4
+          rm -f unpacked_pkg/sce_sys/nptitle.dat
+          python3 - "$GP4_FILE" << 'PY'
+          import sys, xml.etree.ElementTree as ET
+          gp4 = sys.argv[1]
+          tree = ET.parse(gp4)
+          root = tree.getroot()
+          files_el = root.find("files")
+          if files_el is not None:
+              for f in list(files_el):
+                  tp = (f.attrib.get("targ_path") or "").lower()
+                  if tp.endswith("nptitle.dat"):
+                      files_el.remove(f)
+          tree.write(gp4, encoding="utf-8", xml_declaration=True)
+          print("Removed nptitle.dat from GP4")
+          PY
+
           ORBIS_CMD=$(find orbis_tools -iname "orbis-pub-cmd.exe" | head -n 1)
           mkdir -p rebuilt_pkg
           WINEDEBUG=-all wine "$ORBIS_CMD" img_create "$GP4_FILE" rebuilt_pkg/Bully_CUSA03507_AR.pkg
@@ -61,4 +79,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete cusa03507-ar -R "${{ github.repository }}" --yes || true
-          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Built with orbis-pub-cmd via Wine"
+          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Built with orbis-pub-cmd via Wine (removed encrypted nptitle.dat)"
