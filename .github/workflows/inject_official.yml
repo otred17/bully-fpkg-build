@@ -43,31 +43,43 @@ jobs:
           ./pkgtool/PkgTool.Core pkg_makegp4 --passcode 00000000000000000000000000000000 official.pkg unpacked_pkg
           TARGET_ISO=$(find unpacked_pkg -iname "*.iso" | head -n 1)
           cp -f Bully_AR.iso "$TARGET_ISO"
-          GP4_FILE=$(find unpacked_pkg -name "*.gp4" | head -n 1)
+          chmod -R 755 unpacked_pkg
 
           rm -f unpacked_pkg/sce_sys/nptitle.dat
-          mkdir -p unpacked_pkg/sce_sys/about
+          rm -rf unpacked_pkg/sce_sys/about
 
-          python3 - "$GP4_FILE" << 'PY'
-          import sys, xml.etree.ElementTree as ET
-          gp4 = sys.argv[1]
+          GP4_FILE=$(find unpacked_pkg -name "*.gp4" | head -n 1)
+          python3 - "$GP4_FILE" "$(pwd)" << 'PY'
+          import os, sys, xml.etree.ElementTree as ET
+          gp4, workdir = sys.argv[1], sys.argv[2]
+          gp4_dir = os.path.dirname(os.path.abspath(gp4))
+
           tree = ET.parse(gp4)
           root = tree.getroot()
 
           files_el = root.find("files")
           valid_dirs = set()
+          kept = 0
           if files_el is not None:
               for f in list(files_el):
                   tp = (f.attrib.get("targ_path") or "").replace("\\", "/").strip("/")
-                  if tp.lower().endswith("nptitle.dat"):
+                  low = tp.lower()
+                  if low.endswith("nptitle.dat") or low.startswith("sce_sys/about/") or low == "sce_sys/about":
                       files_el.remove(f)
                       continue
+                  op = (f.attrib.get("orig_path") or "").replace("\\", "/")
+                  abs_op = op if os.path.isabs(op) else os.path.abspath(os.path.join(gp4_dir, op))
+                  if not os.path.exists(abs_op):
+                      alt_op = os.path.abspath(os.path.join(workdir, op))
+                      if os.path.exists(alt_op):
+                          abs_op = alt_op
                   f.attrib["targ_path"] = tp
+                  f.attrib["orig_path"] = "Z:" + abs_op.replace("/", "\\")
+                  kept += 1
                   parts = tp.split("/")[:-1]
                   for i in range(1, len(parts) + 1):
                       valid_dirs.add("/".join(parts[:i]))
 
-          # إعادة بناء rootdir من الصفر بدون تكرار أو نقص
           old_rootdir = root.find("rootdir")
           if old_rootdir is not None:
               root.remove(old_rootdir)
@@ -78,16 +90,19 @@ jobs:
               parts = dpath.split("/")
               parent_key = "/".join(parts[:-1])
               name = parts[-1]
-              parent_node = dir_nodes.get(parent_key, new_rootdir)
-              dir_nodes[dpath] = ET.SubElement(parent_node, "dir", {"targ_name": name})
+              dir_nodes[dpath] = ET.SubElement(dir_nodes.get(parent_key, new_rootdir), "dir", {"targ_name": name})
 
           tree.write(gp4, encoding="utf-8", xml_declaration=True)
-          print("GP4 rootdir rebuilt cleanly. Total dirs:", len(valid_dirs))
+          print(f"GP4 fixed: {kept} files, {len(valid_dirs)} dirs")
           PY
 
           ORBIS_CMD=$(find orbis_tools -iname "orbis-pub-cmd.exe" | head -n 1)
-          mkdir -p rebuilt_pkg
-          WINEDEBUG=-all wine "$ORBIS_CMD" img_create "$GP4_FILE" rebuilt_pkg/Bully_CUSA03507_AR.pkg
+          mkdir -p rebuilt_pkg orbis_tmp
+          WIN_GP4="Z:$(realpath "$GP4_FILE" | tr '/' '\\')"
+          WIN_OUT="Z:$(realpath rebuilt_pkg | tr '/' '\\')\\Bully_CUSA03507_AR.pkg"
+          WIN_TMP="Z:$(realpath orbis_tmp | tr '/' '\\')"
+
+          WINEDEBUG=-all wine "$ORBIS_CMD" img_create --tmp_path "$WIN_TMP" --oformat pkg "$WIN_GP4" "$WIN_OUT"
           ls -lh rebuilt_pkg/
 
       - name: Split Final PKG for GitHub Release
@@ -102,4 +117,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete cusa03507-ar -R "${{ github.repository }}" --yes || true
-          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Built with orbis-pub-cmd via Wine (clean rootdir)"
+          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Built with orbis-pub-cmd via Wine (Windows paths + clean sce_sys)"
