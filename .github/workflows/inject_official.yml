@@ -99,7 +99,7 @@ jobs:
           ORBIS_CMD=$(find orbis_tools -iname "orbis-pub-cmd.exe" | head -n 1)
           mkdir -p rebuilt_pkg orbis_tmp
           WIN_GP4="Z:$(realpath "$GP4_FILE" | tr '/' '\\')"
-          WIN_OUT="Z:$(realpath rebuilt_pkg | tr '/' '\\')\\Bully_CUSA03507_AR.pkg"
+          WIN_OUT="Z:$(realpath rebuilt_pkg | tr '/' '\\')"
           WIN_TMP="Z:$(realpath orbis_tmp | tr '/' '\\')"
 
           WINEDEBUG=-all wine "$ORBIS_CMD" img_create --tmp_path "$WIN_TMP" --oformat pkg "$WIN_GP4" "$WIN_OUT"
