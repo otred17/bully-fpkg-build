@@ -46,7 +46,7 @@ jobs:
           GP4_FILE=$(find unpacked_pkg -name "*.gp4" | head -n 1)
           ORBIS_CMD=$(find orbis_tools -iname "orbis-pub-cmd.exe" | head -n 1)
           mkdir -p rebuilt_pkg
-          wine "$ORBIS_CMD" img_create "$GP4_FILE" rebuilt_pkg
+          WINEDEBUG=-all wine "$ORBIS_CMD" img_create "$GP4_FILE" rebuilt_pkg/Bully_CUSA03507_AR.pkg
           ls -lh rebuilt_pkg/
 
       - name: Split Final PKG for GitHub Release
