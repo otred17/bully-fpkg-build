@@ -35,19 +35,50 @@ jobs:
           unzip -q PkgTool.zip -d pkgtool
           chmod +x pkgtool/PkgTool.Core
 
-      - name: Unpack, Inspect Config & Rebuild Cleanly
+      - name: Inspect Lua/CLI Patches & Rebuild Clean GP4
         run: |
           ./pkgtool/PkgTool.Core pkg_makegp4 --passcode 00000000000000000000000000000000 official.pkg unpacked_pkg
-          echo "=== FULL config-emu-ps4.txt ==="
-          cat unpacked_pkg/config-emu-ps4.txt || true
-          echo "=== PATCHES DIR ==="
-          find unpacked_pkg/patches -maxdepth 2 -ls 2>/dev/null || true
-          echo "=== GP4 SUMMARY ==="
-          GP4_FILE=$(find unpacked_pkg -name "*.gp4" | head -n 1)
-          grep -E "disc01\.iso|sce_discmap|playgo|config-emu" "$GP4_FILE" || true
+          echo "=== SLUS-21269_config.lua ==="
+          cat unpacked_pkg/patches/SLUS-21269_config.lua 2>/dev/null || true
+          echo "=== SLUS-21269_cli.conf ==="
+          cat unpacked_pkg/patches/SLUS-21269_cli.conf 2>/dev/null || true
 
           TARGET_ISO=$(find unpacked_pkg -iname "*.iso" | head -n 1)
           cp -f Bully_AR.iso "$TARGET_ISO"
+
+          GP4_FILE=$(find unpacked_pkg -name "*.gp4" | head -n 1)
+          echo "=== GP4 BEFORE CLEAN ==="
+          grep -E "chunk|scenario|playgo|volume_type" "$GP4_FILE" | head -n 30 || true
+
+          # إزالة قيود chunk_count/chunk القديمة إن وجدت مع الإبقاء على chunk واحد شامل لتفادي خطأ المساحة
+          python3 - "$GP4_FILE" << 'PY'
+          import sys, xml.etree.ElementTree as ET
+          path = sys.argv[1]
+          tree = ET.parse(path)
+          root = tree.getroot()
+          # إزالة attribute chunks من الملفات ليتولى LibOrbisPkg توزيعها تلقائيًا
+          for f in root.iter('file'):
+              if 'chunks' in f.attrib:
+                  f.attrib['chunks'] = '0'
+          # تحديث chunk_info ليكون chunk واحد فقط
+          for ci in root.iter('chunk_info'):
+              ci.attrib['chunk_count'] = '1'
+              ci.attrib['scenario_count'] = '1'
+              chunks_el = ci.find('chunks')
+              if chunks_el is not None:
+                  for ch in list(chunks_el):
+                      if ch.attrib.get('id') != '0':
+                          chunks_el.remove(ch)
+              sc_el = ci.find('scenarios')
+              if sc_el is not None:
+                  for sc in list(sc_el):
+                      if sc.attrib.get('id') != '0':
+                          sc_el.remove(sc)
+                      else:
+                          sc.text = '0'
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          print("GP4 cleaned successfully")
+          PY
 
           mkdir -p rebuilt_pkg
           ./pkgtool/PkgTool.Core pkg_build "$GP4_FILE" rebuilt_pkg
@@ -65,4 +96,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete cusa03507-ar -R "${{ github.repository }}" --yes || true
-          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Rebuild keeping sce_discmap.plt and inspecting emulator config"
+          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Rebuild with cleaned single-chunk GP4"
