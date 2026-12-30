@@ -45,21 +45,44 @@ jobs:
           cp -f Bully_AR.iso "$TARGET_ISO"
           GP4_FILE=$(find unpacked_pkg -name "*.gp4" | head -n 1)
 
-          # حذف nptitle.dat المشفّر وإزالة سطره من ملف GP4
           rm -f unpacked_pkg/sce_sys/nptitle.dat
+          mkdir -p unpacked_pkg/sce_sys/about
+
           python3 - "$GP4_FILE" << 'PY'
           import sys, xml.etree.ElementTree as ET
           gp4 = sys.argv[1]
           tree = ET.parse(gp4)
           root = tree.getroot()
+
           files_el = root.find("files")
+          valid_dirs = set()
           if files_el is not None:
               for f in list(files_el):
-                  tp = (f.attrib.get("targ_path") or "").lower()
-                  if tp.endswith("nptitle.dat"):
+                  tp = (f.attrib.get("targ_path") or "").replace("\\", "/").strip("/")
+                  if tp.lower().endswith("nptitle.dat"):
                       files_el.remove(f)
+                      continue
+                  f.attrib["targ_path"] = tp
+                  parts = tp.split("/")[:-1]
+                  for i in range(1, len(parts) + 1):
+                      valid_dirs.add("/".join(parts[:i]))
+
+          # إعادة بناء rootdir من الصفر بدون تكرار أو نقص
+          old_rootdir = root.find("rootdir")
+          if old_rootdir is not None:
+              root.remove(old_rootdir)
+          new_rootdir = ET.SubElement(root, "rootdir")
+          dir_nodes = {"": new_rootdir}
+
+          for dpath in sorted(valid_dirs):
+              parts = dpath.split("/")
+              parent_key = "/".join(parts[:-1])
+              name = parts[-1]
+              parent_node = dir_nodes.get(parent_key, new_rootdir)
+              dir_nodes[dpath] = ET.SubElement(parent_node, "dir", {"targ_name": name})
+
           tree.write(gp4, encoding="utf-8", xml_declaration=True)
-          print("Removed nptitle.dat from GP4")
+          print("GP4 rootdir rebuilt cleanly. Total dirs:", len(valid_dirs))
           PY
 
           ORBIS_CMD=$(find orbis_tools -iname "orbis-pub-cmd.exe" | head -n 1)
@@ -79,4 +102,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete cusa03507-ar -R "${{ github.repository }}" --yes || true
-          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Built with orbis-pub-cmd via Wine (removed encrypted nptitle.dat)"
+          gh release create cusa03507-ar dist/* -R "${{ github.repository }}" --title "Bully CUSA03507 Official + Arabic ISO" --notes "Built with orbis-pub-cmd via Wine (clean rootdir)"
